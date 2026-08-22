@@ -4,6 +4,23 @@ import os
 import json
 import datetime
 
+# LangChain and LangGraph are required for this repository
+try:
+    from langchain.llms import OpenAI
+except Exception as e:
+    raise ImportError("langchain/OpenAI not installed or not importable. Install with 'pip install langchain openai'") from e
+
+try:
+    import langgraph
+except Exception as e:
+    raise ImportError("langgraph not installed or not importable. Install with 'pip install langgraph'") from e
+
+
+def run_llm(prompt: str) -> str:
+    # Use LangChain OpenAI LLM (caller must set OPENAI_API_KEY)
+    llm = OpenAI(temperature=0)
+    return llm(prompt)
+
 
 class AgentBase:
     def run(self, payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -13,7 +30,19 @@ class AgentBase:
 class RequirementUnderstandingAgent(AgentBase):
     def run(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         req = payload.get("requirement", "")
-        lower = req.lower()
+        # Use LLM to parse intent and extract structured fields
+        prompt = (
+            "You are an assistant that extracts structured JSON from a software requirement.\n"
+            f"Requirement: '''{req}'''\n"
+            "Return a JSON object with keys: intent (string), scope ('greenfield'|'brownfield'), targets (list of strings), ambiguities (list of strings). Return JSON only."
+        )
+        out = run_llm(prompt).strip()
+        try:
+            parsed = json.loads(out)
+            return parsed
+        except Exception:
+            # fallback deterministic parsing
+            lower = req.lower()
         scope = "greenfield"
         targets = []
         ambiguities = []
@@ -62,7 +91,18 @@ class TaskDecomposerAgent(AgentBase):
         tasks.append({"id": "docs", "name": "Generate documentation and summary"})
         deps["docs"] = ["code"]
 
-        return {"tasks": tasks, "deps": deps}
+        result = {"tasks": tasks, "deps": deps}
+
+        # produce a langgraph Graph object for orchestration
+        g = langgraph.Graph()
+        for t in tasks:
+            g.add_node(t["id"], name=t["name"])
+        for child, parents in deps.items():
+            for p in parents:
+                g.add_edge(p, child)
+        result["graph"] = g
+
+        return result
 
 
 class CodeGenAgent(AgentBase):
@@ -75,8 +115,16 @@ class CodeGenAgent(AgentBase):
         ts = datetime.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
         fname = f"{ts}_{name}.py"
         path = os.path.join(gen_dir, fname)
-        content = f"# Generated artifact: {name}\n# Based on requirement: {payload.get('requirement', '')}\n\n"
-        content += "def generated_entry():\n    return 'ok'\n"
+        # Ask the LLM to produce implementation content
+        prompt = (
+            "You are to write a small, well-documented Python module implementing the described component. "
+            f"Requirement: '''{payload.get('requirement','')}'''\n"
+            "Keep dependencies minimal and use SQLModel where appropriate. Return only the source code."
+        )
+        code_text = run_llm(prompt)
+        if code_text and isinstance(code_text, str):
+            content = code_text
+
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(content)
         time.sleep(0.1)

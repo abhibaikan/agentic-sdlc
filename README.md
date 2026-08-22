@@ -79,6 +79,36 @@ Next steps (suggested)
 - Add integration tests exercising the full `POST /orchestrate` flow and verifying artifacts.
 
 If you want, I can (a) expand generated artifact content and add integration tests, (b) add an HTTP endpoint to preview orchestration artifacts, or (c) produce a final engineering summary document with implementation rationale — tell me which to pick next.
+# LLM & Graph Integration (optional)
+
+This prototype includes optional integrations with LangChain and LangGraph for richer agentic behavior. These are disabled by default and safe to install optionally.
+
+1. Install optional packages:
+
+```bash
+pip install langchain openai
+# langgraph is optional and may provide richer graph APIs if available
+pip install langgraph
+```
+
+2. Set your OpenAI API key (or other supported provider credentials):
+
+```bash
+export OPENAI_API_KEY="sk-..."   # macOS / Linux
+setx OPENAI_API_KEY "sk-..."     # Windows (or set in your environment)
+```
+
+3. Enable LLM usage when starting the service (example):
+
+```bash
+# macOS / Linux
+USE_LLM=1 uvicorn src.app.main:app --reload
+
+# Windows PowerShell
+$env:USE_LLM = '1'; uvicorn src.app.main:app --reload
+```
+
+When enabled, `RequirementUnderstandingAgent` and `TaskDecomposerAgent` will use an LLM (via LangChain) to produce structured JSON, and `CodeGenAgent` will attempt to synthesize implementation code. If `langgraph` is installed, the decomposer will also populate a `graph` field to support graph-based orchestration.
 # Agentic SDLC Prototype — URL Shortener Use Case
 
 This prototype demonstrates an agentic system that transforms a requirement into a reviewable engineering outcome.
@@ -99,3 +129,44 @@ Endpoints:
 - `GET /analytics/{code}` — retrieve hit count
 
 See [architecture.md](architecture.md) and [examples.md](examples.md).
+
+## Enhanced Usage & Developer Notes
+
+### Orchestrator response (concise example)
+
+When you call `POST /orchestrate`, the JSON response contains a `trace` (ordered steps), `artifacts` (produced files), and `failures` (if any). Example structure:
+
+```json
+{
+	"status": "success",
+	"trace": [ {"step":"understand","out":{...}}, {"step":"decompose","out":{...}}, {"step":"code","out":{"artifact":"shortener_service","path":"generated/2026..._shortener_service.py"}} ],
+	"artifacts": [{"artifact":"shortener_service","path":"generated/2026..._shortener_service.py"}],
+	"failures": []
+}
+```
+
+### How to preview artifacts programmatically
+
+1. Call `POST /orchestrate` and read `artifacts[*].path` from the response.
+2. Open the file relative to the repository root (for example, `generated/<filename>`).
+
+### Environment & optional LLM usage
+
+- To enable optional LLM-driven agents set `USE_LLM=1` and provide credentials for your provider (for OpenAI set `OPENAI_API_KEY`).
+- Install optional integrations only when needed: `pip install langchain openai langgraph`.
+- The code defaults to safe deterministic execution when LLM packages or env vars are absent.
+
+**Important:** This repository now requires `langchain`, `openai`, and `langgraph` as mandatory dependencies. Install them before running the service. Set `OPENAI_API_KEY` (or the appropriate provider key) before running.
+
+### Developer hooks
+
+- Entry point: call `Orchestrator().run(requirement: str)` in code or use the API endpoint.
+- Agents are modular: add or replace agents in `src/app/agents.py` and wire them in `src/app/orchestrator.py`.
+
+### Suggested next tasks
+
+- Add an integration test that posts to `/orchestrate` and asserts `artifacts` were written to `generated/`.
+- Add a read-only preview endpoint to fetch artifact contents for quick reviews.
+- Create LangChain prompt templates (if you enable LLM) and add prompt tests to validate output shapes.
+
+If you'd like, I can implement one of the suggested next tasks for you—tell me which.

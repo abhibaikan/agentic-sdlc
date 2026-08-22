@@ -3,3 +3,8 @@ uvicorn[standard]==0.22.0
 sqlmodel==0.0.8
 httpx==0.24.0
 pytest==7.4.0
+# Optional (LLM integrations) - install when you want LangChain/OpenAI support
+# Optional graph-based orchestration library (install to enable advanced graphs)
+langchain>=0.0.300
+openai>=0.27.0
+langgraph
