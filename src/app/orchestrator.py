@@ -1,26 +1,41 @@
 from typing import Dict, Any
-from .agents import (
-    RequirementUnderstandingAgent,
-    TaskDecomposerAgent,
-    CodeGenAgent,
-    TestGenAgent,
-    ValidatorAgent,
-    DocumentationAgent,
-)
 import traceback
+
+try:
+    from .agents import (
+        RequirementUnderstandingAgent,
+        TaskDecomposerAgent,
+        CodeGenAgent,
+        TestGenAgent,
+        ValidatorAgent,
+        DocumentationAgent,
+    )
+    _AGENTS_AVAILABLE = True
+except Exception as _e:
+    # If agents (and their LLM/langgraph deps) are missing, defer failure to runtime
+    _AGENTS_AVAILABLE = False
+    _AGENTS_IMPORT_ERROR = _e
 
 
 class Orchestrator:
     def __init__(self, auto_approve: bool = True):
-        self.req_agent = RequirementUnderstandingAgent()
-        self.decompose_agent = TaskDecomposerAgent()
-        self.codegen_agent = CodeGenAgent()
-        self.test_agent = TestGenAgent()
-        self.validator_agent = ValidatorAgent()
-        self.doc_agent = DocumentationAgent()
         self.auto_approve = auto_approve
+        if _AGENTS_AVAILABLE:
+            self.req_agent = RequirementUnderstandingAgent()
+            self.decompose_agent = TaskDecomposerAgent()
+            self.codegen_agent = CodeGenAgent()
+            self.test_agent = TestGenAgent()
+            self.validator_agent = ValidatorAgent()
+            self.doc_agent = DocumentationAgent()
 
     def run(self, requirement: str) -> Dict[str, Any]:
+        if not _AGENTS_AVAILABLE:
+            return {
+                "status": "error",
+                "error": "Required agent dependencies not available. Ensure 'langchain', 'openai', and 'langgraph' are installed and configured.",
+                "detail": str(_AGENTS_IMPORT_ERROR),
+            }
+
         context: Dict[str, Any] = {"requirement": requirement}
         trace = []
         artifacts = []
